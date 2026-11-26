@@ -25,15 +25,14 @@ class RegisterSerializer(serializers.ModelSerializer):
         model = User
         fields = ['id', 'full_name', 'email', 'password']
     def create(self, validated_data):
-        user = User.objects.create_user(
+        # Create the user as inactive in a single save so organization and invitation
+        # signals only run after email verification activates the account.
+        return User.objects.create_user(
             email=validated_data['email'],
+            password=validated_data['password'],
             full_name=validated_data.get('full_name', ''),
+            is_active=False,
         )
-        user.set_password(validated_data['password'])
-        user.is_active = False  # User will be activated after email verification
-        user.save()
-        
-        return user
 
 class VerifyEmailSerializer(serializers.Serializer):
     email = serializers.EmailField()

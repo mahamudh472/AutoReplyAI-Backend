@@ -1,10 +1,23 @@
+import os
+from typing import Optional
+
 from rest_framework import serializers
-from .models import Organization, OrganizationMember, OrganizationSubscription
+
+from .models import (
+    Organization,
+    OrganizationInvitation,
+    OrganizationMember,
+    OrganizationSubscription,
+)
+from .services import get_team_seat_usage, validate_invitable_role
 
 
 class OrganizationMemberSerializer(serializers.ModelSerializer):
-    user_email = serializers.EmailField(source="user.email", read_only=True)
-    user_full_name = serializers.CharField(source="user.full_name", read_only=True)
+    email = serializers.EmailField(source="user.email", read_only=True)
+    name = serializers.CharField(source="user.full_name", read_only=True)
+    role = serializers.SerializerMethodField()
+    status = serializers.SerializerMethodField()
+    last_active = serializers.DateTimeField(source="user.last_login", read_only=True)
 
     class Meta:
         model = OrganizationMember
@@ -12,18 +25,78 @@ class OrganizationMemberSerializer(serializers.ModelSerializer):
             "id",
             "organization",
             "user",
-            "user_email",
-            "user_full_name",
+            "email",
+            "name",
             "role",
+            "status",
+            "last_active",
             "created_at",
-            "updated_at"
+            "updated_at",
         )
-        read_only_fields = ("id", "created_at", "updated_at")
+        read_only_fields = fields
+
+    def get_role(self, obj: OrganizationMember) -> str:
+        return obj.role.lower()
+
+    def get_status(self, obj: OrganizationMember) -> str:
+        return "active"
+
+
+class OrganizationInvitationSerializer(serializers.ModelSerializer):
+    role = serializers.SerializerMethodField()
+    status = serializers.SerializerMethodField()
+    invited_by_name = serializers.CharField(source="invited_by.full_name", read_only=True)
+
+    class Meta:
+        model = OrganizationInvitation
+        fields = (
+            "id",
+            "organization",
+            "email",
+            "role",
+            "status",
+            "invited_by",
+            "invited_by_name",
+            "expires_at",
+            "created_at",
+        )
+        read_only_fields = fields
+
+    def get_role(self, obj: OrganizationInvitation) -> str:
+        return obj.role.lower()
+
+    def get_status(self, obj: OrganizationInvitation) -> str:
+        return "invited"
+
+
+class TeamInviteSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    role = serializers.CharField(default="member")
+
+    def validate_email(self, value: str) -> str:
+        return value.strip().lower()
+
+    def validate_role(self, value: str) -> str:
+        try:
+            return validate_invitable_role(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+
+
+class OrganizationMemberRoleUpdateSerializer(serializers.Serializer):
+    role = serializers.CharField()
+
+    def validate_role(self, value: str) -> str:
+        try:
+            return validate_invitable_role(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
 
 
 class OrganizationListSerializer(serializers.ModelSerializer):
     logo_url = serializers.SerializerMethodField()
     role = serializers.SerializerMethodField()
+    members_count = serializers.IntegerField(source="members.count", read_only=True)
 
     class Meta:
         model = Organization
@@ -33,10 +106,11 @@ class OrganizationListSerializer(serializers.ModelSerializer):
             "slug",
             "logo_url",
             "role",
+            "members_count",
         )
         read_only_fields = fields
 
-    def get_logo_url(self, obj) -> str:
+    def get_logo_url(self, obj: Organization) -> Optional[str]:
         if obj.logo:
             request = self.context.get("request")
             if request:
@@ -44,7 +118,7 @@ class OrganizationListSerializer(serializers.ModelSerializer):
             return obj.logo.url
         return None
 
-    def get_role(self, obj) -> str:
+    def get_role(self, obj: Organization) -> str:
         request = self.context.get("request")
         if request and request.user.is_authenticated:
             if obj.owner_id == request.user.id:
@@ -78,9 +152,18 @@ class OrganizationSerializer(serializers.ModelSerializer):
             "updated_at",
             "role",
         )
-        read_only_fields = ("id", "owner", "owner_email", "members_count", "logo_url", "created_at", "updated_at", "role")
+        read_only_fields = (
+            "id",
+            "owner",
+            "owner_email",
+            "members_count",
+            "logo_url",
+            "created_at",
+            "updated_at",
+            "role",
+        )
 
-    def get_logo_url(self, obj) -> str:
+    def get_logo_url(self, obj: Organization) -> Optional[str]:
         if obj.logo:
             request = self.context.get("request")
             if request:
@@ -88,7 +171,7 @@ class OrganizationSerializer(serializers.ModelSerializer):
             return obj.logo.url
         return None
 
-    def get_role(self, obj) -> str:
+    def get_role(self, obj: Organization) -> str:
         request = self.context.get("request")
         if request and request.user.is_authenticated:
             if obj.owner_id == request.user.id:
@@ -98,17 +181,16 @@ class OrganizationSerializer(serializers.ModelSerializer):
                 return membership.role.lower()
         return "member"
 
-    def validate_slug(self, value):
+    def validate_slug(self, value: str) -> str:
         if value:
-            # Check unique slug excluding current instance if updating
-            qs = Organization.objects.filter(slug=value)
+            queryset = Organization.objects.filter(slug=value)
             if self.instance:
-                qs = qs.exclude(id=self.instance.id)
-            if qs.exists():
+                queryset = queryset.exclude(id=self.instance.id)
+            if queryset.exists():
                 raise serializers.ValidationError("Organization with this slug already exists.")
         return value
 
-    def validate_description(self, value):
+    def validate_description(self, value: str) -> str:
         if value and len(value) > 500:
             raise serializers.ValidationError("Ensure this field has no more than 500 characters.")
         return value
@@ -119,11 +201,9 @@ class OrganizationLogoUploadSerializer(serializers.Serializer):
 
     def validate_logo(self, value):
         valid_extensions = (".png", ".jpg", ".jpeg", ".svg", ".webp", ".gif")
-        import os
-        ext = os.path.splitext(value.name)[1].lower()
-        if ext not in valid_extensions:
+        extension = os.path.splitext(value.name)[1].lower()
+        if extension not in valid_extensions:
             raise serializers.ValidationError("Unsupported file format. Please upload PNG, JPG, SVG, or WEBP.")
-        # 2MB max file size
         if value.size > 2 * 1024 * 1024:
             raise serializers.ValidationError("Logo file size cannot exceed 2MB.")
         return value
@@ -139,25 +219,22 @@ class OrganizationSubscriptionSerializer(serializers.ModelSerializer):
             "status",
             "billing_cycle",
             "features",
-            "renews_at"
+            "renews_at",
         )
         read_only_fields = fields
 
-    def get_features(self, obj):
-        org = obj.organization
-        # Calculate real-time usages
-        used_team_members = org.members.count()
-        used_connected_accounts = org.integrations.count() if hasattr(org, "integrations") else 0
-        
-        # Count message logs under this organization
+    def get_features(self, obj: OrganizationSubscription):
+        organization = obj.organization
+        used_connected_accounts = organization.integrations.count() if hasattr(organization, "integrations") else 0
+
         from apps.integrations.models import MessageLog
-        used_messages = MessageLog.objects.filter(integration__organization=org).count()
+        used_messages = MessageLog.objects.filter(integration__organization=organization).count()
 
         return {
             "max_messages": obj.max_messages,
             "used_messages": used_messages,
             "max_team_members": obj.max_team_members,
-            "used_team_members": used_team_members,
+            "used_team_members": get_team_seat_usage(organization),
             "max_connected_accounts": obj.max_connected_accounts,
             "used_connected_accounts": used_connected_accounts,
         }

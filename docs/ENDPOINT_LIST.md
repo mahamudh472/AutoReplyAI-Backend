@@ -44,7 +44,12 @@ This index lists available API endpoints and links to the per-app reference page
 - [GET /api/v1/organizations/<uuid:id>/subscription/](endpoints/organizations.md) — Get organization subscription plan & usage quotas (authenticated)
 - [DELETE /api/v1/organizations/<uuid:id>/](endpoints/organizations.md) — Permanently delete organization (authenticated)
 - [GET /api/v1/organizations/<uuid:org_id>/members/](endpoints/organizations.md) — List organization members (authenticated)
-- [POST /api/v1/organizations/<uuid:org_id>/members/](endpoints/organizations.md) — Add organization member (authenticated)
+- [PATCH /api/v1/organizations/<uuid:org_id>/members/<uuid:member_id>/](endpoints/organizations.md) — Update member role (owner/admin)
+- [DELETE /api/v1/organizations/<uuid:org_id>/members/<uuid:member_id>/](endpoints/organizations.md) — Remove member (owner/admin)
+- [GET /api/v1/organizations/<uuid:org_id>/invitations/](endpoints/organizations.md) — List pending invitations (authenticated)
+- [POST /api/v1/organizations/<uuid:org_id>/invitations/](endpoints/organizations.md) — Invite by email (owner/admin)
+- [DELETE /api/v1/organizations/<uuid:org_id>/invitations/<uuid:invitation_id>/](endpoints/organizations.md) — Cancel invitation (owner/admin)
+- [POST /api/v1/organizations/<uuid:org_id>/invitations/<uuid:invitation_id>/resend/](endpoints/organizations.md) — Resend invitation (owner/admin)
 
 ### AI & Knowledge Base
 

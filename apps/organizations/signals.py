@@ -1,7 +1,7 @@
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.contrib.auth import get_user_model
-from .services import create_default_organization_for_user
+from .services import accept_pending_invitations_for_user, create_default_organization_for_user
 
 User = get_user_model()
 
@@ -14,3 +14,4 @@ def user_post_save_create_organization(sender, instance, created, **kwargs):
     """
     if instance.is_active:
         create_default_organization_for_user(instance)
+        accept_pending_invitations_for_user(instance)

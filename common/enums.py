@@ -14,6 +14,12 @@ class OrganizationRoleChoice(models.TextChoices):
     OWNER = "OWNER", "Owner"
     ADMIN = "ADMIN", "Admin"
     MEMBER = "MEMBER", "Member"
+    VIEWER = "VIEWER", "Viewer"
+
+
+class OrganizationInvitationStatusChoice(models.TextChoices):
+    PENDING = "PENDING", "Pending"
+    ACCEPTED = "ACCEPTED", "Accepted"
 
 class KnowledgeDocumentStatus(models.TextChoices):
     PENDING = "pending", "Pending"

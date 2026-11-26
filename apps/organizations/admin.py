@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Organization, OrganizationMember, OrganizationSubscription
+from .models import Organization, OrganizationInvitation, OrganizationMember, OrganizationSubscription
 from unfold.admin import TabularInline, ModelAdmin
 
 
@@ -22,6 +22,13 @@ class OrganizationMemberAdmin(ModelAdmin):
     list_display = ("organization", "user", "role", "created_at")
     list_filter = ("role", "created_at")
     search_fields = ("organization__name", "user__email")
+
+
+@admin.register(OrganizationInvitation)
+class OrganizationInvitationAdmin(ModelAdmin):
+    list_display = ("organization", "email", "role", "status", "invited_by", "expires_at", "created_at")
+    list_filter = ("status", "role", "created_at")
+    search_fields = ("organization__name", "email", "invited_by__email")
 
 
 @admin.register(OrganizationSubscription)

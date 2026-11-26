@@ -169,7 +169,7 @@ class OrganizationAPITests(APITestCase):
         self.assertIn("features", response.data)
         self.assertEqual(response.data["features"]["max_messages"], 10000)
         self.assertEqual(response.data["features"]["used_messages"], 0)
-        self.assertEqual(response.data["features"]["max_team_members"], 1)
+        self.assertEqual(response.data["features"]["max_team_members"], 5)
         self.assertEqual(response.data["features"]["used_team_members"], 1)
 
     def test_delete_organization(self):
@@ -181,7 +181,7 @@ class OrganizationAPITests(APITestCase):
         self.assertEqual(response.data["message"], "Organization has been permanently deleted.")
         self.assertFalse(Organization.objects.filter(id=self.org.id).exists())
 
-    def test_list_and_add_organization_members(self):
+    def test_list_organization_members(self):
         # Add member_user to org
         OrganizationMember.objects.create(
             organization=self.org,
